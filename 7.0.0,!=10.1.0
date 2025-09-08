@@ -1,0 +1,8 @@
+Collecting tensorrt
+  Downloading tensorrt-10.13.3.9.tar.gz (40 kB)
+  Preparing metadata (setup.py): started
+  Preparing metadata (setup.py): finished with status 'done'
+Collecting tensorrt_cu13==10.13.3.9 (from tensorrt)
+  Downloading tensorrt_cu13-10.13.3.9.tar.gz (18 kB)
+  Preparing metadata (setup.py): started
+  Preparing metadata (setup.py): finished with status 'error'

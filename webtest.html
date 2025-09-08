@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket测试工具</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .connection-panel {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .input-group {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        button {
+            padding: 10px 15px;
+            margin-left: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        #connectBtn {
+            background-color: #28a745;
+            color: white;
+        }
+        #disconnectBtn {
+            background-color: #dc3545;
+            color: white;
+        }
+        #sendBtn {
+            background-color: #007bff;
+            color: white;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+        .message {
+            padding: 8px;
+            margin-bottom: 5px;
+            border-radius: 3px;
+            word-wrap: break-word;
+        }
+        .system {
+            background-color: #e2e3e5;
+            color: #333;
+        }
+        .sent {
+            background-color: #cce5ff;
+            color: #004085;
+        }
+        .received {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .awake {
+            background-color: #fff3cd;
+            color: #856404;
+            border-left: 4px solid #ffc107;
+        }
+        .sleep {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border-left: 4px solid #17a2b8;
+        }
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .connected {
+            background-color: #28a745;
+            color: white;
+        }
+        .disconnected {
+            background-color: #dc3545;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WebSocket测试工具</h1>
+
+        <div class="connection-panel">
+            <div class="input-group">
+                <input type="text" id="serverUrl" placeholder="WebSocket服务器地址" value="ws://localhost:8000/ws">
+                <button id="connectBtn" onclick="connect()">连接</button>
+                <button id="disconnectBtn" onclick="disconnect()" disabled>断开</button>
+            </div>
+            <div>
+                连接状态: <span id="status" class="status disconnected">未连接</span>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="messageInput" placeholder="输入要发送的消息..." disabled>
+            <button id="sendBtn" onclick="sendMessage()" disabled>发送</button>
+        </div>
+
+        <div id="messages">
+            <div class="message system">欢迎使用WebSocket测试工具！</div>
+        </div>
+
+        <div>
+            <button onclick="clearMessages()">清空消息</button>
+        </div>
+    </div>
+
+    <script>
+        let socket = null;
+
+        function addMessage(content, type) {
+            const messagesDiv = document.getElementById('messages');
+            const messageElement = document.createElement('div');
+            messageElement.className = `message ${type}`;
+
+            const time = new Date().toLocaleTimeString();
+            messageElement.innerHTML = `<strong>[${time}]</strong> ${content}`;
+
+            messagesDiv.appendChild(messageElement);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function updateStatus(connected) {
+            const statusElement = document.getElementById('status');
+            statusElement.className = 'status ' + (connected ? 'connected' : 'disconnected');
+            statusElement.textContent = connected ? '已连接' : '未连接';
+
+            document.getElementById('connectBtn').disabled = connected;
+            document.getElementById('disconnectBtn').disabled = !connected;
+            document.getElementById('messageInput').disabled = !connected;
+            document.getElementById('sendBtn').disabled = !connected;
+        }
+
+        function connect() {
+            const url = document.getElementById('serverUrl').value;
+
+            try {
+                socket = new WebSocket(url);
+                addMessage(`正在连接到 ${url}...`, 'system');
+
+                socket.onopen = function(event) {
+                    addMessage('连接已建立', 'system');
+                    updateStatus(true);
+                };
+
+                socket.onmessage = function(event) {
+                    const data = event.data;
+                    addMessage(`接收: ${data}`, 'received');
+
+                    // 尝试解析JSON消息
+                    try {
+                        const jsonData = JSON.parse(data);
+                        if (jsonData.type === 'awake') {
+                            addMessage('系统唤醒', 'awake');
+                        } else if (jsonData.type === 'sleep') {
+                            addMessage('系统休眠', 'sleep');
+                        } else if (jsonData.type === 'error') {
+                            addMessage(`错误: ${jsonData.message}`, 'error');
+                        }
+                    } catch (e) {
+                        // 不是JSON格式，作为普通消息处理
+                    }
+                };
+
+                socket.onclose = function(event) {
+                    addMessage('连接已关闭', 'system');
+                    updateStatus(false);
+                };
+
+                socket.onerror = function(error) {
+                    addMessage(`连接错误: ${error}`, 'error');
+                    updateStatus(false);
+                };
+            } catch (e) {
+                addMessage(`连接失败: ${e.message}`, 'error');
+            }
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.close();
+                updateStatus(false);
+            }
+        }
+
+        function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const message = messageInput.value.trim();
+
+            if (message && socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(message);
+                addMessage(`发送: ${message}`, 'sent');
+                messageInput.value = '';
+            }
+        }
+
+        function clearMessages() {
+            const messagesDiv = document.getElementById('messages');
+            messagesDiv.innerHTML = '<div class="message system">消息记录已清空</div>';
+        }
+
+        // 回车发送消息
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            updateStatus(false);
+        });
+    </script>
+</body>
+</html>
